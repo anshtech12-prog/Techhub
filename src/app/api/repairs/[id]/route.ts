@@ -15,7 +15,7 @@ export async function PATCH(
     "TECHNICIAN",
     "ADMIN",
   ]);
-  if (errorResponse || !user) return errorResponse;
+  if (errorResponse) return errorResponse;
 
   try {
     const { id } = await context.params;

@@ -9,7 +9,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   const { user, errorResponse } = await requireApiAuth(["CUSTOMER", "ADMIN"]);
-  if (errorResponse || !user) return errorResponse;
+  if (errorResponse) return errorResponse;
 
   try {
     const { id } = await context.params;

@@ -10,7 +10,7 @@ export async function GET() {
     "CUSTOMER",
     "ADMIN",
   ]);
-  if (errorResponse || !user) return errorResponse;
+  if (errorResponse) return errorResponse;
 
   try {
     const where = user.role === "ADMIN" ? {} : { customerId: user.id };
@@ -55,7 +55,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireApiAuth(["CUSTOMER", "ADMIN"]);
-  if (errorResponse || !user) return errorResponse;
+  if (errorResponse) return errorResponse;
 
   try {
     const body = await request.json();

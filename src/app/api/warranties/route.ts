@@ -4,7 +4,7 @@ import { requireApiAuth } from "@/lib/auth";
 
 export async function GET() {
   const { user, errorResponse } = await requireApiAuth(["CUSTOMER", "ADMIN"]);
-  if (errorResponse || !user) return errorResponse;
+  if (errorResponse) return errorResponse;
 
   try {
     const where = user.role === "ADMIN" ? {} : { customerId: user.id };

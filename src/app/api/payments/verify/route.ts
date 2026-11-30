@@ -31,7 +31,7 @@ export function verifyRazorpaySignature(
 
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireApiAuth(["CUSTOMER", "ADMIN"]);
-  if (errorResponse || !user) return errorResponse;
+  if (errorResponse) return errorResponse;
 
   try {
     const body = await request.json();

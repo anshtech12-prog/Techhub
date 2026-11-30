@@ -105,7 +105,22 @@ export async function getSessionUser() {
   return user;
 }
 
-export async function requireApiAuth(allowedRoles?: Role[]) {
+export type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  phone: string | null;
+  role: Role;
+  isActive: boolean;
+};
+
+export type ApiAuthResult =
+  | { user: SessionUser; errorResponse: null }
+  | { user: null; errorResponse: NextResponse };
+
+export async function requireApiAuth(
+  allowedRoles?: Role[]
+): Promise<ApiAuthResult> {
   const user = await getSessionUser();
   if (!user) {
     return {
