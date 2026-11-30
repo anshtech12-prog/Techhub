@@ -1,0 +1,525 @@
+// This is the TechHub Prisma schema.
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS
+// ---------------------------------------------------------------------------
+
+enum Role {
+  CUSTOMER
+  TECHNICIAN
+  ADMIN
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  PROCESSING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  RAZORPAY
+  COD
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum RepairStatus {
+  PICKUP_SCHEDULED
+  PICKED_UP
+  RECEIVED_AT_SHOP
+  DIAGNOSING
+  QUOTE_SENT
+  APPROVED
+  IN_REPAIR
+  AWAITING_PARTS
+  READY
+  PAYMENT_PENDING
+  PAID
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+  REJECTED
+}
+
+enum RepairType {
+  STANDARD
+  WARRANTY
+}
+
+enum DeliveryType {
+  ORDER_DELIVERY
+  REPAIR_PICKUP
+  REPAIR_RETURN
+}
+
+enum DeliveryStatus {
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum ReturnStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  REFUNDED
+}
+
+// ---------------------------------------------------------------------------
+// AUTH
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  phone        String?
+  role         Role     @default(CUSTOMER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  addresses      Address[]
+  orders         Order[]
+  repairTickets  RepairTicket[]   @relation("CustomerTickets")
+  assignedTickets RepairTicket[]  @relation("TechnicianTickets")
+  ticketNotes    TicketNote[]
+  deliveryJobs   DeliveryJob[]
+  warranties     Warranty[]
+  sentInvitations Invitation[]   @relation("InvitedBy")
+  cart           Cart?
+  feedbacks      Feedback[]
+  returnRequests ReturnRequest[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Invitation {
+  id          String           @id @default(cuid())
+  email       String
+  role        Role
+  tokenHash   String           @unique
+  status      InvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  createdAt   DateTime         @default(now())
+  invitedById String
+  invitedBy   User             @relation("InvitedBy", fields: [invitedById], references: [id])
+
+  @@index([email])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// ADDRESS
+// ---------------------------------------------------------------------------
+
+model Address {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  label      String?  // "Home", "Office", etc.
+  line1      String
+  line2      String?
+  city       String
+  state      String
+  pincode    String
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  orders         Order[]
+  repairTickets  RepairTicket[]
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// PRODUCT CATALOG
+// ---------------------------------------------------------------------------
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  imageUrl    String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products      Product[]
+  warrantyRules WarrantyRule[]
+
+  @@index([slug])
+}
+
+model Brand {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  slug      String    @unique
+  logoUrl   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  products  Product[]
+
+  @@index([slug])
+}
+
+model Product {
+  id               String   @id @default(cuid())
+  name             String
+  slug             String   @unique
+  description      String?
+  specifications   Json     @default("{}")
+  price            Decimal  @db.Decimal(10, 2)
+  compareAtPrice   Decimal? @db.Decimal(10, 2)
+  images           String[] // Array of image URLs
+  categoryId       String
+  category         Category @relation(fields: [categoryId], references: [id])
+  brandId          String
+  brand            Brand    @relation(fields: [brandId], references: [id])
+  isActive         Boolean  @default(true)
+  isDeleted        Boolean  @default(false) // Soft delete — preserves order history
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  inventory  Inventory?
+  orderItems OrderItem[]
+  cartItems  CartItem[]
+  feedbacks  Feedback[]
+
+  @@index([slug])
+  @@index([categoryId])
+  @@index([brandId])
+  @@index([isActive, isDeleted])
+}
+
+model Inventory {
+  id          String   @id @default(cuid())
+  productId   String   @unique
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Int      @default(0)
+  lowStockAt  Int      @default(5) // Alert threshold
+  updatedAt   DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// CART
+// ---------------------------------------------------------------------------
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  user      User       @relation(fields: [userId], references: [id])
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  items     CartItem[]
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, productId])
+  @@index([cartId])
+}
+
+// ---------------------------------------------------------------------------
+// ORDERS
+// ---------------------------------------------------------------------------
+
+model Order {
+  id               String      @id @default(cuid())
+  orderNumber      String      @unique // Human-readable: TH-20241124-001
+  customerId       String
+  customer         User        @relation(fields: [customerId], references: [id])
+  addressId        String
+  address          Address     @relation(fields: [addressId], references: [id])
+  status           OrderStatus @default(PENDING)
+  subtotal         Decimal     @db.Decimal(10, 2)
+  total            Decimal     @db.Decimal(10, 2)
+  notes            String?
+  idempotencyKey   String      @unique
+  deliveryOtp      String?     // 6-digit OTP for delivery confirmation
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  items            OrderItem[]
+  payments         Payment[]
+  deliveryJobs     DeliveryJob[]
+  warranties       Warranty[]
+  feedbacks        Feedback[]
+  returnRequest    ReturnRequest?
+
+  @@index([customerId])
+  @@index([status])
+  @@index([orderNumber])
+}
+
+model OrderItem {
+  id            String   @id @default(cuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id])
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id])
+  // Price snapshot — these never change even if the catalog changes
+  productName   String
+  unitPrice     Decimal  @db.Decimal(10, 2)
+  quantity      Int
+  total         Decimal  @db.Decimal(10, 2)
+
+  warranty      Warranty?
+
+  @@index([orderId])
+}
+
+// ---------------------------------------------------------------------------
+// PAYMENTS
+// ---------------------------------------------------------------------------
+
+model Payment {
+  id               String        @id @default(cuid())
+  orderId          String?
+  order            Order?        @relation(fields: [orderId], references: [id])
+  repairTicketId   String?
+  repairTicket     RepairTicket? @relation(fields: [repairTicketId], references: [id])
+  method           PaymentMethod
+  status           PaymentStatus @default(PENDING)
+  amount           Decimal       @db.Decimal(10, 2)
+  currency         String        @default("INR")
+  razorpayOrderId  String?
+  razorpayPaymentId String?
+  razorpaySignature String?
+  idempotencyKey   String        @unique
+  metadata         Json          @default("{}")
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([orderId])
+  @@index([repairTicketId])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// REPAIR TICKETS
+// ---------------------------------------------------------------------------
+
+model RepairTicket {
+  id              String       @id @default(cuid())
+  ticketNumber    String       @unique // e.g. TH-R-20241124-001 (unpredictable by design — use cuid prefix)
+  customerId      String
+  customer        User         @relation("CustomerTickets", fields: [customerId], references: [id])
+  technicianId    String?
+  technician      User?        @relation("TechnicianTickets", fields: [technicianId], references: [id])
+  pickupAddressId String?
+  pickupAddress   Address?     @relation(fields: [pickupAddressId], references: [id])
+  type            RepairType   @default(STANDARD)
+  status          RepairStatus @default(PICKUP_SCHEDULED)
+  deviceType      String       // "Laptop", "Desktop", "Phone", etc.
+  deviceInfo      Json         @default("{}") // brand, model, serial, etc.
+  problemDesc     String
+  attachments     String[]     // File URLs
+  preferredPickupAt DateTime?
+  quotedAmount    Decimal?     @db.Decimal(10, 2)
+  finalAmount     Decimal?     @db.Decimal(10, 2)
+  idempotencyKey  String       @unique
+  warrantyId      String?      @unique
+  warranty        Warranty?    @relation(fields: [warrantyId], references: [id])
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  statusHistory  TicketStatusHistory[]
+  notes          TicketNote[]
+  parts          RepairPart[]
+  payments       Payment[]
+  deliveryJobs   DeliveryJob[]
+  feedbacks      Feedback[]
+
+  @@index([customerId])
+  @@index([technicianId])
+  @@index([status])
+  @@index([ticketNumber])
+}
+
+model TicketStatusHistory {
+  id             String       @id @default(cuid())
+  ticketId       String
+  ticket         RepairTicket @relation(fields: [ticketId], references: [id])
+  fromStatus     RepairStatus?
+  toStatus       RepairStatus
+  changedAt      DateTime     @default(now())
+  note           String?
+
+  @@index([ticketId])
+}
+
+model TicketNote {
+  id         String       @id @default(cuid())
+  ticketId   String
+  ticket     RepairTicket @relation(fields: [ticketId], references: [id])
+  authorId   String
+  author     User         @relation(fields: [authorId], references: [id])
+  content    String
+  isInternal Boolean      @default(true) // false = visible to customer
+  createdAt  DateTime     @default(now())
+
+  @@index([ticketId])
+}
+
+model RepairPart {
+  id         String       @id @default(cuid())
+  ticketId   String
+  ticket     RepairTicket @relation(fields: [ticketId], references: [id])
+  partName   String
+  quantity   Int
+  unitCost   Decimal      @db.Decimal(10, 2)
+  total      Decimal      @db.Decimal(10, 2)
+  createdAt  DateTime     @default(now())
+
+  @@index([ticketId])
+}
+
+// ---------------------------------------------------------------------------
+// DELIVERY JOBS
+// ---------------------------------------------------------------------------
+
+model DeliveryJob {
+  id             String         @id @default(cuid())
+  type           DeliveryType
+  status         DeliveryStatus @default(ASSIGNED)
+  technicianId   String
+  technician     User           @relation(fields: [technicianId], references: [id])
+  orderId        String?
+  order          Order?         @relation(fields: [orderId], references: [id])
+  repairTicketId String?
+  repairTicket   RepairTicket?  @relation(fields: [repairTicketId], references: [id])
+  scheduledAt    DateTime?
+  completedAt    DateTime?
+  otp            String?        // 6-digit OTP for handover confirmation
+  notes          String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([technicianId])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// WARRANTY
+// ---------------------------------------------------------------------------
+
+model WarrantyRule {
+  id              String   @id @default(cuid())
+  categoryId      String   @unique
+  category        Category @relation(fields: [categoryId], references: [id])
+  durationMonths  Int      // e.g. 12 = 1 year
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Warranty {
+  id           String       @id @default(cuid())
+  customerId   String
+  customer     User         @relation(fields: [customerId], references: [id])
+  orderItemId  String?      @unique
+  orderItem    OrderItem?   @relation(fields: [orderItemId], references: [id])
+  orderId      String?
+  order        Order?       @relation(fields: [orderId], references: [id])
+  expiresAt    DateTime
+  isClaimed    Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+
+  repairTicket RepairTicket?
+
+  @@index([customerId])
+}
+
+// ---------------------------------------------------------------------------
+// OUTBOX (Transactional Outbox Pattern)
+// ---------------------------------------------------------------------------
+
+model OutboxEvent {
+  id          String   @id @default(cuid())
+  eventType   String   // "ORDER_PLACED", "REPAIR_BOOKED", "INVITATION_SENT", etc.
+  payload     Json
+  processed   Boolean  @default(false)
+  processedAt DateTime?
+  error       String?
+  createdAt   DateTime @default(now())
+
+  @@index([processed, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// FEEDBACK & RETURNS
+// ---------------------------------------------------------------------------
+
+model Feedback {
+  id             String        @id @default(cuid())
+  customerId     String
+  customer       User          @relation(fields: [customerId], references: [id])
+  productId      String?
+  product        Product?      @relation(fields: [productId], references: [id])
+  orderId        String?
+  order          Order?        @relation(fields: [orderId], references: [id])
+  repairTicketId String?
+  repairTicket   RepairTicket? @relation(fields: [repairTicketId], references: [id])
+  rating         Int           // 1 to 5
+  comment        String
+  createdAt      DateTime      @default(now())
+
+  @@index([customerId])
+  @@index([productId])
+  @@index([orderId])
+  @@index([repairTicketId])
+}
+
+model ReturnRequest {
+  id         String       @id @default(cuid())
+  orderId    String       @unique
+  order      Order        @relation(fields: [orderId], references: [id])
+  customerId String
+  customer   User         @relation(fields: [customerId], references: [id])
+  reason     String
+  status     ReturnStatus @default(REQUESTED)
+  adminNote  String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([customerId])
+  @@index([status])
+}
