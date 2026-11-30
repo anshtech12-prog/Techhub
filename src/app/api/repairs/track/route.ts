@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 // Public tracker: NEVER return phone, email, or pickup address
 export async function GET(request: Request) {
+  await connection();
   try {
     const { searchParams } = new URL(request.url);
     const ticketNumber = searchParams.get("ticketNumber")?.trim().toUpperCase();
