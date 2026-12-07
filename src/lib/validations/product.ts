@@ -27,7 +27,10 @@ export const productSchema = z.object({
       (val) =>
         val === "" ||
         val.startsWith("/uploads/") ||
-        /^https?:\/\/.+/.test(val),
+        /^https?:\/\/.+/.test(val) ||
+        /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(
+          val
+        ),
       "Enter a valid image URL or upload an image"
     )
     .optional()

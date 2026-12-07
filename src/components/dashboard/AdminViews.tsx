@@ -158,6 +158,7 @@ export function AdminDashboardView() {
       );
     } finally {
       setUploadingImage(false);
+      e.target.value = "";
     }
   };
 
@@ -354,7 +355,7 @@ export function AdminDashboardView() {
                   Product / Laptop / PC Image
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  Upload JPG, PNG, WebP (max 5 MB) or paste an image URL
+                  Upload JPG, PNG, WebP (max 4 MB) or paste an image URL
                 </p>
               </div>
             </div>
